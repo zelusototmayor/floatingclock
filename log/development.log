@@ -1,0 +1,66 @@
+  [1m[35m (0.8ms)[0m  [1m[35mCREATE TABLE "schema_migrations" ("version" varchar NOT NULL PRIMARY KEY) /*application='FloatingClock'*/[0m
+  [1m[35m (0.2ms)[0m  [1m[35mCREATE TABLE "ar_internal_metadata" ("key" varchar NOT NULL PRIMARY KEY, "value" varchar, "created_at" datetime(6) NOT NULL, "updated_at" datetime(6) NOT NULL) /*application='FloatingClock'*/[0m
+  [1m[36mActiveRecord::InternalMetadata Load (0.2ms)[0m  [1m[34mSELECT * FROM "ar_internal_metadata" WHERE "ar_internal_metadata"."key" = 'environment' ORDER BY "ar_internal_metadata"."key" ASC LIMIT 1 /*application='FloatingClock'*/[0m
+  [1m[36mActiveRecord::InternalMetadata Create (0.3ms)[0m  [1m[32mINSERT INTO "ar_internal_metadata" ("key", "value", "created_at", "updated_at") VALUES ('environment', 'development', '2025-09-02 20:50:02.815104', '2025-09-02 20:50:02.815109') RETURNING "key" /*application='FloatingClock'*/[0m
+  [1m[36mActiveRecord::SchemaMigration Load (0.1ms)[0m  [1m[34mSELECT "schema_migrations"."version" FROM "schema_migrations" ORDER BY "schema_migrations"."version" ASC /*application='FloatingClock'*/[0m
+Started GET "/" for 127.0.0.1 at 2025-09-02 21:50:55 +0100
+  [1m[36mActiveRecord::SchemaMigration Load (0.1ms)[0m  [1m[34mSELECT "schema_migrations"."version" FROM "schema_migrations" ORDER BY "schema_migrations"."version" ASC /*application='FloatingClock'*/[0m
+Processing by TimerController#index as */*
+  Rendering layout layouts/application.html.erb
+  Rendering timer/index.html.erb within layouts/application
+  Rendered timer/index.html.erb within layouts/application (Duration: 0.3ms | GC: 0.0ms)
+  Rendered layout layouts/application.html.erb (Duration: 7.3ms | GC: 0.0ms)
+Completed 500 Internal Server Error in 102ms (ActiveRecord: 0.0ms (0 queries, 0 cached) | GC: 1.6ms)
+
+
+  
+ActionView::Template::Error (undefined local variable or method `javascript_importmap_tags' for #<ActionView::Base:0x0000000000c1e8>)
+Caused by: NameError (undefined local variable or method `javascript_importmap_tags' for #<ActionView::Base:0x0000000000c1e8>)
+
+Information for: ActionView::Template::Error (undefined local variable or method `javascript_importmap_tags' for #<ActionView::Base:0x0000000000c1e8>):
+     7:     <%= csp_meta_tag %>
+     8: 
+     9:     <%= stylesheet_link_tag "application", "data-turbo-track": "reload" %>
+    10:     <%= javascript_importmap_tags %>
+    11:   </head>
+    12: 
+    13:   <body style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; color: #333;">
+  
+app/views/layouts/application.html.erb:10
+
+Information for cause: NameError (undefined local variable or method `javascript_importmap_tags' for #<ActionView::Base:0x0000000000c1e8>):
+  
+app/views/layouts/application.html.erb:10
+Started GET "/" for 127.0.0.1 at 2025-09-02 21:52:01 +0100
+Processing by TimerController#index as */*
+  Rendering layout layouts/application.html.erb
+  Rendering timer/index.html.erb within layouts/application
+  Rendered timer/index.html.erb within layouts/application (Duration: 0.3ms | GC: 0.0ms)
+  Rendered layout layouts/application.html.erb (Duration: 2.7ms | GC: 0.0ms)
+Completed 200 OK in 32ms (Views: 3.9ms | ActiveRecord: 0.0ms (0 queries, 0 cached) | GC: 0.3ms)
+
+
+Started GET "/" for 127.0.0.1 at 2025-09-02 21:52:05 +0100
+Processing by TimerController#index as */*
+  Rendering layout layouts/application.html.erb
+  Rendering timer/index.html.erb within layouts/application
+  Rendered timer/index.html.erb within layouts/application (Duration: 0.1ms | GC: 0.0ms)
+  Rendered layout layouts/application.html.erb (Duration: 0.7ms | GC: 0.0ms)
+Completed 200 OK in 28ms (Views: 1.1ms | ActiveRecord: 0.0ms (0 queries, 0 cached) | GC: 0.0ms)
+
+
+Started GET "/" for 127.0.0.1 at 2025-09-02 22:15:23 +0100
+Processing by TimerController#index as HTML
+  Rendering layout layouts/application.html.erb
+  Rendering timer/index.html.erb within layouts/application
+  Rendered timer/index.html.erb within layouts/application (Duration: 0.9ms | GC: 0.0ms)
+  Rendered layout layouts/application.html.erb (Duration: 6.2ms | GC: 0.0ms)
+Completed 200 OK in 49ms (Views: 9.0ms | ActiveRecord: 0.0ms (0 queries, 0 cached) | GC: 1.1ms)
+
+
+Started GET "/assets/application-7e586f01.css" for 127.0.0.1 at 2025-09-02 22:15:23 +0100
+Started GET "/assets/application-5e3c4ca6.js" for 127.0.0.1 at 2025-09-02 22:15:23 +0100
+Started GET "/favicon.ico" for 127.0.0.1 at 2025-09-02 22:15:24 +0100
+  
+ActionController::RoutingError (No route matches [GET] "/favicon.ico"):
+  

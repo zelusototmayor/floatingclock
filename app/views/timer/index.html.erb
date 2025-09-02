@@ -1,0 +1,93 @@
+<div id="app">
+  <!-- In-Page Mode -->
+  <div id="main-ui" class="main-ui">
+    <header>
+      <h1>Focus Timer</h1>
+      <p>Alex Hormozi's "One Little Clock" with Pomodoro intervals</p>
+    </header>
+    
+    <main>
+      <!-- Timer Display -->
+      <div class="timer-section">
+        <div class="timer-display">
+          <span id="time-display">25:00</span>
+        </div>
+        <div class="session-info">
+          <span id="current-session">Focus</span>
+          <span id="session-progress">1 of 4</span>
+        </div>
+      </div>
+      
+      <!-- Controls -->
+      <div class="controls">
+        <button id="start-pause-btn" class="btn primary">Start</button>
+        <button id="skip-btn" class="btn secondary">Skip</button>
+        <button id="reset-btn" class="btn secondary">Reset</button>
+      </div>
+      
+      <!-- Session List -->
+      <div class="session-list">
+        <h3>Session Schedule</h3>
+        <ul id="intervals-list">
+          <li class="active">Focus - 25:00</li>
+          <li>Short Break - 5:00</li>
+          <li>Focus - 25:00</li>
+          <li>Long Break - 15:00</li>
+        </ul>
+      </div>
+      
+      <!-- Settings Panel -->
+      <div class="settings-panel">
+        <h3>Settings</h3>
+        <div class="setting-group">
+          <label>
+            <input type="checkbox" id="notifications-enabled" checked>
+            Enable Notifications
+          </label>
+        </div>
+        <div class="setting-group">
+          <label>
+            <input type="checkbox" id="sound-alerts" checked>
+            Sound Alerts
+          </label>
+        </div>
+        <div class="setting-group">
+          <button id="customize-intervals" class="btn secondary">Customize Intervals</button>
+        </div>
+      </div>
+    </main>
+  </div>
+  
+  <!-- Floating Widget Mode -->
+  <div id="floating-widget" class="floating-widget hidden">
+    <div class="widget-header">
+      <span id="widget-time">25:00</span>
+      <div class="widget-controls">
+        <button id="widget-play-pause" class="widget-btn">▶</button>
+        <button id="widget-skip" class="widget-btn">⏭</button>
+        <button id="widget-reset" class="widget-btn">⏹</button>
+      </div>
+    </div>
+    <div class="widget-session">
+      <span id="widget-session-name">Focus</span>
+      <div class="widget-progress-bar">
+        <div id="widget-progress" class="progress-fill"></div>
+      </div>
+    </div>
+    <div class="resize-handle"></div>
+  </div>
+  
+  <!-- Modal for Interval Customization -->
+  <div id="intervals-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Customize Intervals</h3>
+      <div id="intervals-editor">
+        <!-- Dynamic interval editing will be added here -->
+      </div>
+      <div class="modal-actions">
+        <button id="save-intervals" class="btn primary">Save</button>
+        <button id="cancel-intervals" class="btn secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+</div>
