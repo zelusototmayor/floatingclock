@@ -3,3 +3,13 @@
 .env
 .kamal/secrets
 
+# Dependencies
+node_modules/
+electron-app/node_modules/
+electron-app/dist/
+electron-app/package-lock.json
+
+# Build outputs
+*.log
+log/
+

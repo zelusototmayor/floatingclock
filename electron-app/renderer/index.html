@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floating Timer - Focus with Pomodoro</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🕐 Floating Timer</h1>
+            <p>Alex Hormozi's "One Little Clock" with Pomodoro intervals</p>
+        </header>
+        
+        <main>
+            <!-- Timer Display -->
+            <div class="timer-section">
+                <div class="timer-display">
+                    <span id="time-display">25:00</span>
+                </div>
+                <div class="session-info">
+                    <span id="current-session">Focus</span>
+                    <span id="session-progress">1 of 4</span>
+                </div>
+            </div>
+            
+            <!-- Controls -->
+            <div class="controls">
+                <button id="start-pause-btn" class="btn primary">Start</button>
+                <button id="skip-btn" class="btn secondary">Skip</button>
+                <button id="reset-btn" class="btn secondary">Reset</button>
+                <button id="floating-btn" class="btn secondary">Float</button>
+            </div>
+            
+            <!-- Session List -->
+            <div class="session-list">
+                <h3>Session Schedule</h3>
+                <ul id="intervals-list">
+                    <li class="active">Focus - 25:00</li>
+                    <li>Short Break - 5:00</li>
+                    <li>Focus - 25:00</li>
+                    <li>Long Break - 15:00</li>
+                </ul>
+            </div>
+            
+            <!-- Settings Panel -->
+            <div class="settings-panel">
+                <h3>Settings</h3>
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="notifications-enabled" checked>
+                        Enable Notifications
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="sound-alerts" checked>
+                        Sound Alerts
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="always-on-top" checked>
+                        Always On Top
+                    </label>
+                </div>
+                <div class="setting-group">
+                    <label>
+                        <input type="checkbox" id="infinite-loop">
+                        Infinite Loop Mode
+                    </label>
+                    <small>Repeats single intervals indefinitely</small>
+                </div>
+                <div class="setting-group">
+                    <button id="customize-intervals" class="btn secondary">Customize Intervals</button>
+                </div>
+            </div>
+        </main>
+    </div>
+    
+    <!-- Modal for Interval Customization -->
+    <div id="intervals-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3>Customize Intervals</h3>
+            <div id="intervals-editor">
+                <!-- Dynamic interval editing will be added here -->
+            </div>
+            <div class="modal-actions">
+                <button id="save-intervals" class="btn primary">Save</button>
+                <button id="cancel-intervals" class="btn secondary">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="timer.js"></script>
+</body>
+</html>
