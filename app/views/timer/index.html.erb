@@ -4,6 +4,35 @@
     <header>
       <h1>Focus Timer</h1>
       <p>Alex Hormozi's "One Little Clock" with Pomodoro intervals</p>
+      
+      <!-- Download Section -->
+      <div class="download-section">
+        <div class="download-options">
+          <div class="option web-version active">
+            <div class="option-icon">🌐</div>
+            <h3>Web Version</h3>
+            <p>Use directly in your browser</p>
+            <span class="badge current">Current</span>
+          </div>
+          
+          <div class="option native-app">
+            <div class="option-icon">💻</div>
+            <h3>Native macOS App</h3>
+            <p>True always-on-top across all apps & desktop spaces</p>
+            <div class="download-buttons">
+              <a href="#" class="btn download-btn" id="download-app">
+                <span class="download-icon">⬇</span>
+                Download for macOS
+              </a>
+              <span class="file-size">~50MB</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="comparison-note">
+          <strong>💡 Why download the app?</strong> The native app provides guaranteed always-on-top functionality that stays above Cursor, VSCode, and all other applications—even across macOS desktop spaces!
+        </div>
+      </div>
     </header>
     
     <main>
@@ -50,6 +79,21 @@
             <input type="checkbox" id="sound-alerts" checked>
             Sound Alerts
           </label>
+        </div>
+        <div class="setting-group">
+          <label>
+            <input type="checkbox" id="always-on-top" checked>
+            Always On Top
+          </label>
+        </div>
+        <div class="setting-group">
+          <label>
+            <input type="checkbox" id="infinite-loop">
+            Infinite Loop Mode
+          </label>
+          <small style="color: #666; font-size: 0.8em; display: block; margin-top: 4px;">
+            Repeats single intervals indefinitely
+          </small>
         </div>
         <div class="setting-group">
           <button id="customize-intervals" class="btn secondary">Customize Intervals</button>

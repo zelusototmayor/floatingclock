@@ -13,10 +13,15 @@ class FocusTimer {
         this.isFloatingMode = false;
         this.intervalId = null;
         this.floatingWindow = null;
+        this.focusIntervalId = null;
+        this.ultraFocusIntervalId = null;
+        this.popupCheckIntervalId = null;
+        this.infiniteLoopMode = false;
         
         this.settings = {
             notificationsEnabled: true,
-            soundAlertsEnabled: true
+            soundAlertsEnabled: true,
+            alwaysOnTopEnabled: true
         };
         
         this.initializeElements();
@@ -24,6 +29,7 @@ class FocusTimer {
         this.bindEvents();
         this.updateDisplay();
         this.setupVisibilityDetection();
+        this.setupPopupMonitoring();
         this.requestNotificationPermission();
     }
     
@@ -47,8 +53,10 @@ class FocusTimer {
         this.mainUI = document.getElementById('main-ui');
         this.notificationsCheckbox = document.getElementById('notifications-enabled');
         this.soundAlertsCheckbox = document.getElementById('sound-alerts');
+        this.alwaysOnTopCheckbox = document.getElementById('always-on-top');
         this.customizeIntervalsBtn = document.getElementById('customize-intervals');
         this.intervalsModal = document.getElementById('intervals-modal');
+        this.infiniteLoopCheckbox = document.getElementById('infinite-loop');
     }
     
     bindEvents() {
@@ -70,10 +78,46 @@ class FocusTimer {
             this.saveState();
         });
         
+        this.alwaysOnTopCheckbox.addEventListener('change', (e) => {
+            this.settings.alwaysOnTopEnabled = e.target.checked;
+            if (!e.target.checked) {
+                // Stop focus enforcement when disabled
+                if (this.focusIntervalId) {
+                    clearInterval(this.focusIntervalId);
+                    this.focusIntervalId = null;
+                }
+                if (this.ultraFocusIntervalId) {
+                    clearInterval(this.ultraFocusIntervalId);
+                    this.ultraFocusIntervalId = null;
+                }
+            } else if (this.isFloatingMode && this.floatingWindow && !this.floatingWindow.closed) {
+                // Re-enable focus enforcement
+                this.focusIntervalId = setInterval(() => {
+                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
+                        this.enforceAlwaysOnTop();
+                    }
+                }, 200);
+                this.ultraFocusIntervalId = setInterval(() => {
+                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+                        this.ultraAggressiveFocus();
+                    }
+                }, 50);
+            }
+            this.saveState();
+        });
+        
         this.customizeIntervalsBtn.addEventListener('click', () => this.showIntervalsModal());
+        
+        if (this.infiniteLoopCheckbox) {
+            this.infiniteLoopCheckbox.addEventListener('change', (e) => {
+                this.infiniteLoopMode = e.target.checked;
+                this.saveState();
+            });
+        }
         
         this.setupFloatingWidgetDrag();
         this.setupFloatingWidgetResize();
+        this.setupDownloadSection();
         
         window.addEventListener('beforeunload', () => this.saveState());
         
@@ -107,34 +151,68 @@ class FocusTimer {
         
         // Handle window close/beforeunload
         window.addEventListener('beforeunload', () => {
+            if (this.focusIntervalId) {
+                clearInterval(this.focusIntervalId);
+            }
+            if (this.ultraFocusIntervalId) {
+                clearInterval(this.ultraFocusIntervalId);
+            }
+            if (this.popupCheckIntervalId) {
+                clearInterval(this.popupCheckIntervalId);
+            }
             if (this.floatingWindow && !this.floatingWindow.closed) {
                 this.floatingWindow.close();
             }
         });
     }
     
+    setupPopupMonitoring() {
+        // Check popup state every few seconds and resurrect if needed
+        this.popupCheckIntervalId = setInterval(() => {
+            if (this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+                if (!this.floatingWindow || this.floatingWindow.closed) {
+                    console.log('Popup was closed, resurrecting...');
+                    this.createFloatingWindow();
+                }
+            }
+        }, 3000);
+    }
+    
     switchToFloatingMode() {
         if (!this.isFloatingMode) {
             this.isFloatingMode = true;
-            this.createFloatingWindow();
-            console.log('Switched to floating mode - popup window created');
+            
+            // Try to reuse existing window first
+            if (this.floatingWindow && !this.floatingWindow.closed) {
+                console.log('Reusing existing floating window');
+                this.floatingWindow.focus();
+                this.enforceAlwaysOnTop();
+            } else {
+                this.createFloatingWindow();
+                console.log('Created new floating window');
+            }
         }
     }
     
     switchToInPageMode() {
         if (this.isFloatingMode) {
             this.isFloatingMode = false;
-            if (this.floatingWindow && !this.floatingWindow.closed) {
-                this.floatingWindow.close();
-                this.floatingWindow = null;
-            }
-            console.log('Switched to in-page mode - popup window closed');
+            // Keep the floating window open - don't close it
+            // User must manually close it if they want it gone
+            console.log('Switched to in-page mode - floating window remains open');
         }
     }
     
     createFloatingWindow() {
         if (this.floatingWindow && !this.floatingWindow.closed) {
             this.floatingWindow.focus();
+            return;
+        }
+        
+        // Feature detection for popup support
+        if (!this.isPopupSupported()) {
+            console.warn('Popup windows not supported in this browser/environment');
+            this.showInlineWarning();
             return;
         }
         
@@ -156,43 +234,180 @@ class FocusTimer {
             directories=no,
             copyhistory=no,
             alwaysRaised=yes,
+            alwaysOnTop=yes,
+            topmost=yes,
+            stay-in-front=yes,
             dependent=yes,
-            location=no
+            location=no,
+            z-lock=yes
         `.replace(/\s+/g, '');
         
         try {
             this.floatingWindow = window.open('', 'floatingTimer', features);
             
-            if (this.floatingWindow) {
+            if (this.floatingWindow && this.floatingWindow !== window) {
                 this.setupFloatingWindowContent();
                 
-                // Keep the window on top more aggressively
-                setInterval(() => {
+                // Ultra-aggressive always-on-top management
+                this.focusIntervalId = setInterval(() => {
                     if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
-                        try {
-                            // Only bring to front when needed, not constantly
-                            if (!this.floatingWindow.document.hasFocus()) {
-                                this.floatingWindow.focus();
-                            }
-                        } catch (e) {
-                            // Ignore focus errors
-                        }
+                        this.enforceAlwaysOnTop();
                     }
-                }, 2000);
+                }, 200); // Much more frequent
+                
+                // Additional ultra-aggressive focus strategy
+                this.ultraFocusIntervalId = setInterval(() => {
+                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+                        this.ultraAggressiveFocus();
+                    }
+                }, 50); // Very frequent micro-adjustments
                 
                 // Handle window close
                 this.floatingWindow.addEventListener('beforeunload', () => {
                     this.isFloatingMode = false;
                     this.floatingWindow = null;
+                    if (this.focusIntervalId) {
+                        clearInterval(this.focusIntervalId);
+                        this.focusIntervalId = null;
+                    }
+                    if (this.ultraFocusIntervalId) {
+                        clearInterval(this.ultraFocusIntervalId);
+                        this.ultraFocusIntervalId = null;
+                    }
                 });
                 
             } else {
-                console.log('Popup blocked - no floating widget available');
+                console.warn('Popup blocked or failed to create');
+                this.showInlineWarning();
                 this.isFloatingMode = false;
             }
         } catch (error) {
-            console.log('Could not create popup window:', error);
+            console.error('Error creating popup window:', error);
+            this.showInlineWarning();
             this.isFloatingMode = false;
+        }
+    }
+    
+    enforceAlwaysOnTop() {
+        if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
+        
+        try {
+            // Strategy 1: Basic focus
+            this.floatingWindow.focus();
+            
+            // Strategy 2: Move window slightly to trigger OS attention
+            if (this.floatingWindow.moveBy) {
+                this.floatingWindow.moveBy(0, 0);
+            }
+            
+            // Strategy 3: Resize trick to force repainting and focus
+            if (Math.random() < 0.1 && this.floatingWindow.resizeTo && this.floatingWindow.outerWidth) { 
+                const currentWidth = this.floatingWindow.outerWidth;
+                const currentHeight = this.floatingWindow.outerHeight;
+                if (currentWidth > 0 && currentHeight > 0) {
+                    this.floatingWindow.resizeTo(currentWidth + 1, currentHeight);
+                    setTimeout(() => {
+                        if (this.floatingWindow && !this.floatingWindow.closed) {
+                            this.floatingWindow.resizeTo(currentWidth, currentHeight);
+                        }
+                    }, 50);
+                }
+            }
+            
+            // Strategy 4: Bring to front using multiple methods
+            if (this.floatingWindow.blur && this.floatingWindow.focus) {
+                this.floatingWindow.blur();
+                this.floatingWindow.focus();
+            }
+            
+            // Strategy 5: Use requestAnimationFrame for smoother operation
+            requestAnimationFrame(() => {
+                if (this.floatingWindow && !this.floatingWindow.closed) {
+                    this.floatingWindow.focus();
+                }
+            });
+            
+        } catch (e) {
+            // Silently ignore focus errors but log for debugging
+            console.debug('Focus enforcement error:', e);
+        }
+    }
+    
+    ultraAggressiveFocus() {
+        if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
+        
+        try {
+            // Strategy 1: Rapid-fire focus attempts
+            this.floatingWindow.focus();
+            
+            // Strategy 2: Force focus through multiple requestAnimationFrame cycles
+            let focusCount = 0;
+            const rapidFocus = () => {
+                if (focusCount < 3 && this.floatingWindow && !this.floatingWindow.closed) {
+                    this.floatingWindow.focus();
+                    focusCount++;
+                    requestAnimationFrame(rapidFocus);
+                }
+            };
+            requestAnimationFrame(rapidFocus);
+            
+            // Strategy 3: Micro window movements to trigger OS attention
+            if (Math.random() < 0.3 && this.floatingWindow.moveBy) {
+                const movements = [
+                    [1, 0], [-1, 0], [0, 1], [0, -1]
+                ];
+                const movement = movements[Math.floor(Math.random() * movements.length)];
+                this.floatingWindow.moveBy(movement[0], movement[1]);
+                setTimeout(() => {
+                    if (this.floatingWindow && !this.floatingWindow.closed) {
+                        this.floatingWindow.moveBy(-movement[0], -movement[1]);
+                    }
+                }, 20);
+            }
+            
+            // Strategy 4: Use window.postMessage for self-focus trigger
+            if (this.floatingWindow.postMessage) {
+                this.floatingWindow.postMessage('focus', '*');
+            }
+            
+            // Strategy 5: Aggressive z-index manipulation via document title changes
+            if (this.floatingWindow.document && this.floatingWindow.document.title) {
+                const currentTitle = this.floatingWindow.document.title;
+                this.floatingWindow.document.title = currentTitle + ' ';
+                setTimeout(() => {
+                    if (this.floatingWindow && !this.floatingWindow.closed && this.floatingWindow.document) {
+                        this.floatingWindow.document.title = currentTitle;
+                    }
+                }, 10);
+            }
+            
+            // Strategy 6: Silent audio trigger to gain OS attention (very occasionally)
+            if (Math.random() < 0.05) { // Only 5% of the time to avoid annoyance
+                try {
+                    const AudioContext = this.floatingWindow.AudioContext || this.floatingWindow.webkitAudioContext;
+                    if (AudioContext) {
+                        const audioContext = new AudioContext();
+                        const oscillator = audioContext.createOscillator();
+                        const gainNode = audioContext.createGain();
+                        
+                        oscillator.connect(gainNode);
+                        gainNode.connect(audioContext.destination);
+                        
+                        // Completely silent but triggers audio system
+                        gainNode.gain.setValueAtTime(0.0001, audioContext.currentTime);
+                        oscillator.frequency.setValueAtTime(20, audioContext.currentTime); // Very low frequency
+                        
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.01); // Very brief
+                    }
+                } catch (audioError) {
+                    // Ignore audio errors
+                }
+            }
+            
+        } catch (e) {
+            // Silently ignore ultra-aggressive focus errors
+            console.debug('Ultra-aggressive focus error:', e);
         }
     }
     
@@ -209,7 +424,7 @@ class FocusTimer {
                     * { margin: 0; padding: 0; box-sizing: border-box; }
                     body {
                         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                        background: rgba(30, 30, 30, 0.95);
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
                         backdrop-filter: blur(20px);
                         color: white;
                         padding: 12px;
@@ -220,7 +435,8 @@ class FocusTimer {
                         align-items: center;
                         overflow: hidden;
                         border-radius: 12px;
-                        border: 1px solid rgba(255, 255, 255, 0.1);
+                        border: 1px solid rgba(255, 255, 255, 0.2);
+                        box-shadow: 0 8px 32px rgba(102, 126, 234, 0.3);
                     }
                     .container {
                         text-align: center;
@@ -253,7 +469,7 @@ class FocusTimer {
                         height: 24px;
                         border: none;
                         border-radius: 50%;
-                        background: rgba(255, 255, 255, 0.15);
+                        background: rgba(255, 255, 255, 0.2);
                         color: white;
                         cursor: pointer;
                         font-size: 0.7rem;
@@ -262,10 +478,12 @@ class FocusTimer {
                         align-items: center;
                         justify-content: center;
                         backdrop-filter: blur(10px);
+                        border: 1px solid rgba(255, 255, 255, 0.3);
                     }
                     .btn:hover {
-                        background: rgba(255, 255, 255, 0.25);
+                        background: rgba(255, 255, 255, 0.35);
                         transform: scale(1.1);
+                        box-shadow: 0 2px 8px rgba(255, 255, 255, 0.2);
                     }
                     .btn:active {
                         transform: scale(0.95);
@@ -312,6 +530,42 @@ class FocusTimer {
         playPauseBtn.onclick = () => this.toggleTimer();
         skipBtn.onclick = () => this.skipInterval();
         resetBtn.onclick = () => this.resetTimer();
+        
+        // Add self-focus message listener
+        this.floatingWindow.addEventListener('message', (event) => {
+            if (event.data === 'focus') {
+                this.floatingWindow.focus();
+            }
+        });
+        
+        // Ultra-aggressive visibility change detection
+        if (doc.addEventListener) {
+            doc.addEventListener('visibilitychange', () => {
+                if (doc.visibilityState === 'hidden' && this.settings.alwaysOnTopEnabled) {
+                    // Popup lost focus - ultra-aggressive recovery
+                    setTimeout(() => {
+                        for (let i = 0; i < 5; i++) {
+                            setTimeout(() => {
+                                if (this.floatingWindow && !this.floatingWindow.closed) {
+                                    this.floatingWindow.focus();
+                                }
+                            }, i * 10);
+                        }
+                    }, 100);
+                }
+            });
+            
+            // Focus/blur events for additional aggressive behavior
+            this.floatingWindow.addEventListener('blur', () => {
+                if (this.settings.alwaysOnTopEnabled) {
+                    setTimeout(() => {
+                        if (this.floatingWindow && !this.floatingWindow.closed) {
+                            this.floatingWindow.focus();
+                        }
+                    }, 50);
+                }
+            });
+        }
         
         // Initial update
         this.updateFloatingWindow();
@@ -474,8 +728,13 @@ class FocusTimer {
     }
     
     nextInterval() {
-        this.currentIntervalIndex = (this.currentIntervalIndex + 1) % this.intervals.length;
-        this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+        if (this.infiniteLoopMode && this.intervals.length === 1) {
+            // In infinite loop mode with single interval, just restart same interval
+            this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+        } else {
+            this.currentIntervalIndex = (this.currentIntervalIndex + 1) % this.intervals.length;
+            this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+        }
         this.updateDisplay();
         this.updateIntervalsList();
     }
@@ -485,7 +744,6 @@ class FocusTimer {
         const seconds = this.timeRemaining % 60;
         const timeString = `${minutes}:${seconds.toString().padStart(2, '0')}`;
         
-        // Always update main UI
         this.timeDisplay.textContent = timeString;
         this.currentSessionElement.textContent = this.intervals[this.currentIntervalIndex].name;
         this.sessionProgressElement.textContent = `${this.currentIntervalIndex + 1} of ${this.intervals.length}`;
@@ -494,6 +752,9 @@ class FocusTimer {
         if (this.isFloatingMode) {
             this.updateFloatingWindow();
         }
+        
+        // Update global widget if visible
+        this.updateGlobalWidget();
         
         document.title = `${timeString} - ${this.intervals[this.currentIntervalIndex].name}`;
     }
@@ -624,8 +885,17 @@ class FocusTimer {
             }
         });
         
-        this.currentIntervalIndex = 0;
-        this.timeRemaining = this.intervals[0].duration;
+        // Don't reset current interval unless the current one was deleted
+        if (this.currentIntervalIndex >= this.intervals.length) {
+            this.currentIntervalIndex = 0;
+            this.timeRemaining = this.intervals[0].duration;
+        }
+        // If timer is not running, update time remaining for current interval
+        else if (!this.isRunning) {
+            this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+        }
+        // If timer is running, keep current timeRemaining as is
+        
         this.updateDisplay();
         this.updateIntervalsList();
         this.saveState();
@@ -637,7 +907,8 @@ class FocusTimer {
             intervals: this.intervals,
             currentIntervalIndex: this.currentIntervalIndex,
             timeRemaining: this.timeRemaining,
-            settings: this.settings
+            settings: this.settings,
+            infiniteLoopMode: this.infiniteLoopMode
         };
         localStorage.setItem('focusTimerState', JSON.stringify(state));
     }
@@ -650,11 +921,148 @@ class FocusTimer {
             this.currentIntervalIndex = state.currentIntervalIndex || 0;
             this.timeRemaining = state.timeRemaining || this.intervals[0].duration;
             this.settings = { ...this.settings, ...state.settings };
+            this.infiniteLoopMode = state.infiniteLoopMode || false;
             
             this.notificationsCheckbox.checked = this.settings.notificationsEnabled;
             this.soundAlertsCheckbox.checked = this.settings.soundAlertsEnabled;
+            this.alwaysOnTopCheckbox.checked = this.settings.alwaysOnTopEnabled;
+            if (this.infiniteLoopCheckbox) {
+                this.infiniteLoopCheckbox.checked = this.infiniteLoopMode;
+            }
         }
         this.updateIntervalsList();
+    }
+    
+    isPopupSupported() {
+        // Check if window.open is available and not blocked
+        try {
+            if (typeof window.open !== 'function') return false;
+            
+            // Try to detect if we're in an environment that blocks popups
+            if (window.navigator && window.navigator.userAgent) {
+                const userAgent = window.navigator.userAgent.toLowerCase();
+                // Some basic checks for environments that commonly block popups
+                if (userAgent.includes('mobile') && userAgent.includes('safari') && !userAgent.includes('chrome')) {
+                    return false; // iOS Safari in some modes
+                }
+            }
+            
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+    
+    setupDownloadSection() {
+        const downloadBtn = document.getElementById('download-app');
+        if (downloadBtn) {
+            downloadBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                this.handleDownload();
+            });
+        }
+    }
+    
+    handleDownload() {
+        // Create a modal explaining the download process
+        const modal = document.createElement('div');
+        modal.className = 'modal';
+        modal.innerHTML = `
+            <div class="modal-content" style="max-width: 600px;">
+                <h2 style="color: #2c3e50; margin-bottom: 1.5rem; text-align: center;">
+                    📱 Download Native macOS App
+                </h2>
+                
+                <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem;">
+                    <h3 style="color: #e74c3c; margin-bottom: 1rem;">🎯 Why Download the Native App?</h3>
+                    <ul style="color: #2c3e50; line-height: 1.6; margin-left: 1rem;">
+                        <li><strong>True Always-On-Top:</strong> Stays above ALL apps (Cursor, VSCode, etc.)</li>
+                        <li><strong>Desktop Space Persistence:</strong> Visible across all macOS desktop spaces</li>
+                        <li><strong>Better Performance:</strong> Native app runs smoother than web version</li>
+                        <li><strong>No Browser Dependency:</strong> Works completely independently</li>
+                    </ul>
+                </div>
+                
+                <div style="background: #e8f5e8; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; border-left: 4px solid #27ae60;">
+                    <h3 style="color: #27ae60; margin-bottom: 1rem;">📥 How to Download & Install:</h3>
+                    <ol style="color: #2c3e50; line-height: 1.8; margin-left: 1rem;">
+                        <li>The app source code is in the <code>electron-app</code> folder of this project</li>
+                        <li>Follow the instructions in the README to build the app</li>
+                        <li>Run the built app and enjoy true always-on-top functionality!</li>
+                    </ol>
+                </div>
+                
+                <div style="background: #fff3cd; padding: 1.5rem; border-radius: 10px; margin-bottom: 2rem; border-left: 4px solid #ffc107;">
+                    <h3 style="color: #856404; margin-bottom: 1rem;">⚡ Quick Start Commands:</h3>
+                    <div style="background: #2c3e50; color: #ecf0f1; padding: 1rem; border-radius: 5px; font-family: monospace; font-size: 0.9rem;">
+                        cd electron-app<br>
+                        ./install.sh<br>
+                        npm start  # Development mode<br>
+                        npm run build-mac  # Build app
+                    </div>
+                </div>
+                
+                <div class="modal-actions">
+                    <button class="btn secondary" onclick="this.closest('.modal').remove()">
+                        Got It!
+                    </button>
+                    <button class="btn primary" onclick="window.open('https://github.com/your-username/floating-timer', '_blank'); this.closest('.modal').remove();">
+                        View Documentation
+                    </button>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(modal);
+        
+        // Remove modal when clicking outside
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                modal.remove();
+            }
+        });
+    }
+    
+    showInlineWarning() {
+        // Create a temporary warning message
+        const warning = document.createElement('div');
+        warning.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #ff6b6b;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            z-index: 10000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: slideIn 0.3s ease;
+        `;
+        warning.textContent = 'Popup blocked - enable popups for always-on-top timer';
+        
+        // Add animation keyframes if not already present
+        if (!document.getElementById('popup-warning-styles')) {
+            const style = document.createElement('style');
+            style.id = 'popup-warning-styles';
+            style.textContent = `
+                @keyframes slideIn {
+                    from { transform: translateX(100%); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+            `;
+            document.head.appendChild(style);
+        }
+        
+        document.body.appendChild(warning);
+        
+        // Remove warning after 5 seconds
+        setTimeout(() => {
+            if (warning.parentNode) {
+                warning.style.animation = 'slideIn 0.3s ease reverse';
+                setTimeout(() => warning.remove(), 300);
+            }
+        }, 5000);
     }
 }
 
