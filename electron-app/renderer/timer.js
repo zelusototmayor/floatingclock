@@ -131,10 +131,10 @@ class ElectronFocusTimer {
     }
     
     completeInterval() {
-        this.pauseTimer();
         this.showNotification();
         this.playSound();
         this.nextInterval();
+        this.startTimer();
     }
     
     nextInterval() {

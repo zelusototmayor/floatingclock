@@ -3,47 +3,20 @@
   <div id="main-ui" class="main-ui">
     <header>
       <h1>Focus Timer</h1>
-      <p>Alex Hormozi's "One Little Clock" with Pomodoro intervals</p>
-      
-      <!-- Download Section -->
-      <div class="download-section">
-        <div class="download-options">
-          <div class="option web-version active">
-            <div class="option-icon">🌐</div>
-            <h3>Web Version</h3>
-            <p>Use directly in your browser</p>
-            <span class="badge current">Current</span>
-          </div>
-          
-          <div class="option native-app">
-            <div class="option-icon">💻</div>
-            <h3>Native macOS App</h3>
-            <p>True always-on-top across all apps & desktop spaces</p>
-            <div class="download-buttons">
-              <a href="#" class="btn download-btn" id="download-app">
-                <span class="download-icon">⬇</span>
-                Download for macOS
-              </a>
-              <span class="file-size">~50MB</span>
-            </div>
-          </div>
-        </div>
-        
-        <div class="comparison-note">
-          <strong>💡 Why download the app?</strong> The native app provides guaranteed always-on-top functionality that stays above Cursor, VSCode, and all other applications—even across macOS desktop spaces!
-        </div>
-      </div>
     </header>
     
     <main>
       <!-- Timer Display -->
       <div class="timer-section">
-        <div class="timer-display">
-          <span id="time-display">25:00</span>
-        </div>
-        <div class="session-info">
-          <span id="current-session">Focus</span>
-          <span id="session-progress">1 of 4</span>
+        <div class="timer-card">
+          <div class="progress-border" id="progress-border"></div>
+          <div class="timer-display">
+            <span id="time-display">25:00</span>
+          </div>
+          <div class="session-info">
+            <span id="current-session">Focus</span>
+            <span id="session-progress">1 of 4</span>
+          </div>
         </div>
       </div>
       
@@ -52,6 +25,19 @@
         <button id="start-pause-btn" class="btn primary">Start</button>
         <button id="skip-btn" class="btn secondary">Skip</button>
         <button id="reset-btn" class="btn secondary">Reset</button>
+      </div>
+      
+      <!-- Session Statistics -->
+      <div class="session-stats">
+        <div class="stat-item">
+          <span class="stat-value" id="sessions-count">0</span>
+          <span class="stat-label">Sessions</span>
+        </div>
+        <div class="stat-separator"></div>
+        <div class="stat-item">
+          <span class="stat-value" id="focus-time">0h 0m</span>
+          <span class="stat-label">Focus Time</span>
+        </div>
       </div>
       
       <!-- Session List -->

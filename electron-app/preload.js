@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     closeFloatingWindow: () => ipcRenderer.invoke('close-floating-window'),
     updateFloatingTimer: (data) => ipcRenderer.invoke('update-floating-timer', data),
     getAppPath: () => ipcRenderer.invoke('get-app-path'),
+    moveFloatingWindow: (deltaX, deltaY) => ipcRenderer.invoke('move-floating-window', deltaX, deltaY),
     
     // Listen for timer updates in floating window
     onTimerUpdate: (callback) => {

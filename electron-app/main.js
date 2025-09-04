@@ -147,6 +147,24 @@ ipcMain.handle('get-app-path', () => {
     return app.getAppPath();
 });
 
+ipcMain.handle('move-floating-window', (event, deltaX, deltaY) => {
+    if (floatingWindow) {
+        const currentPos = floatingWindow.getPosition();
+        const newX = currentPos[0] + deltaX;
+        const newY = currentPos[1] + deltaY;
+        
+        // Keep window within screen bounds
+        const display = screen.getPrimaryDisplay();
+        const workArea = display.workArea;
+        const bounds = floatingWindow.getBounds();
+        
+        const clampedX = Math.max(workArea.x, Math.min(workArea.x + workArea.width - bounds.width, newX));
+        const clampedY = Math.max(workArea.y, Math.min(workArea.y + workArea.height - bounds.height, newY));
+        
+        floatingWindow.setPosition(clampedX, clampedY);
+    }
+});
+
 // App event handlers
 app.whenReady().then(() => {
     createWindow();

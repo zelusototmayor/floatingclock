@@ -13,15 +13,21 @@ var FocusTimer = class {
     this.isFloatingMode = false;
     this.intervalId = null;
     this.floatingWindow = null;
+    this.focusIntervalId = null;
+    this.ultraFocusIntervalId = null;
+    this.popupCheckIntervalId = null;
+    this.infiniteLoopMode = false;
     this.settings = {
       notificationsEnabled: true,
-      soundAlertsEnabled: true
+      soundAlertsEnabled: true,
+      alwaysOnTopEnabled: true
     };
     this.initializeElements();
     this.loadState();
     this.bindEvents();
     this.updateDisplay();
     this.setupVisibilityDetection();
+    this.setupPopupMonitoring();
     this.requestNotificationPermission();
   }
   initializeElements() {
@@ -42,8 +48,10 @@ var FocusTimer = class {
     this.mainUI = document.getElementById("main-ui");
     this.notificationsCheckbox = document.getElementById("notifications-enabled");
     this.soundAlertsCheckbox = document.getElementById("sound-alerts");
+    this.alwaysOnTopCheckbox = document.getElementById("always-on-top");
     this.customizeIntervalsBtn = document.getElementById("customize-intervals");
     this.intervalsModal = document.getElementById("intervals-modal");
+    this.infiniteLoopCheckbox = document.getElementById("infinite-loop");
   }
   bindEvents() {
     this.startPauseBtn.addEventListener("click", () => this.toggleTimer());
@@ -60,9 +68,41 @@ var FocusTimer = class {
       this.settings.soundAlertsEnabled = e.target.checked;
       this.saveState();
     });
+    this.alwaysOnTopCheckbox.addEventListener("change", (e) => {
+      this.settings.alwaysOnTopEnabled = e.target.checked;
+      if (!e.target.checked) {
+        if (this.focusIntervalId) {
+          clearInterval(this.focusIntervalId);
+          this.focusIntervalId = null;
+        }
+        if (this.ultraFocusIntervalId) {
+          clearInterval(this.ultraFocusIntervalId);
+          this.ultraFocusIntervalId = null;
+        }
+      } else if (this.isFloatingMode && this.floatingWindow && !this.floatingWindow.closed) {
+        this.focusIntervalId = setInterval(() => {
+          if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
+            this.enforceAlwaysOnTop();
+          }
+        }, 200);
+        this.ultraFocusIntervalId = setInterval(() => {
+          if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+            this.ultraAggressiveFocus();
+          }
+        }, 50);
+      }
+      this.saveState();
+    });
     this.customizeIntervalsBtn.addEventListener("click", () => this.showIntervalsModal());
+    if (this.infiniteLoopCheckbox) {
+      this.infiniteLoopCheckbox.addEventListener("change", (e) => {
+        this.infiniteLoopMode = e.target.checked;
+        this.saveState();
+      });
+    }
     this.setupFloatingWidgetDrag();
     this.setupFloatingWidgetResize();
+    this.setupDownloadSection();
     window.addEventListener("beforeunload", () => this.saveState());
     setInterval(() => this.saveState(), 5e3);
   }
@@ -87,31 +127,57 @@ var FocusTimer = class {
       }
     });
     window.addEventListener("beforeunload", () => {
+      if (this.focusIntervalId) {
+        clearInterval(this.focusIntervalId);
+      }
+      if (this.ultraFocusIntervalId) {
+        clearInterval(this.ultraFocusIntervalId);
+      }
+      if (this.popupCheckIntervalId) {
+        clearInterval(this.popupCheckIntervalId);
+      }
       if (this.floatingWindow && !this.floatingWindow.closed) {
         this.floatingWindow.close();
       }
     });
   }
+  setupPopupMonitoring() {
+    this.popupCheckIntervalId = setInterval(() => {
+      if (this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+        if (!this.floatingWindow || this.floatingWindow.closed) {
+          console.log("Popup was closed, resurrecting...");
+          this.createFloatingWindow();
+        }
+      }
+    }, 3e3);
+  }
   switchToFloatingMode() {
     if (!this.isFloatingMode) {
       this.isFloatingMode = true;
-      this.createFloatingWindow();
-      console.log("Switched to floating mode - popup window created");
+      if (this.floatingWindow && !this.floatingWindow.closed) {
+        console.log("Reusing existing floating window");
+        this.floatingWindow.focus();
+        this.enforceAlwaysOnTop();
+      } else {
+        this.createFloatingWindow();
+        console.log("Created new floating window");
+      }
     }
   }
   switchToInPageMode() {
     if (this.isFloatingMode) {
       this.isFloatingMode = false;
-      if (this.floatingWindow && !this.floatingWindow.closed) {
-        this.floatingWindow.close();
-        this.floatingWindow = null;
-      }
-      console.log("Switched to in-page mode - popup window closed");
+      console.log("Switched to in-page mode - floating window remains open");
     }
   }
   createFloatingWindow() {
     if (this.floatingWindow && !this.floatingWindow.closed) {
       this.floatingWindow.focus();
+      return;
+    }
+    if (!this.isPopupSupported()) {
+      console.warn("Popup windows not supported in this browser/environment");
+      this.showInlineWarning();
       return;
     }
     const width = 280;
@@ -131,34 +197,141 @@ var FocusTimer = class {
             directories=no,
             copyhistory=no,
             alwaysRaised=yes,
+            alwaysOnTop=yes,
+            topmost=yes,
+            stay-in-front=yes,
             dependent=yes,
-            location=no
+            location=no,
+            z-lock=yes
         `.replace(/\s+/g, "");
     try {
       this.floatingWindow = window.open("", "floatingTimer", features);
-      if (this.floatingWindow) {
+      if (this.floatingWindow && this.floatingWindow !== window) {
         this.setupFloatingWindowContent();
-        setInterval(() => {
+        this.focusIntervalId = setInterval(() => {
           if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
-            try {
-              if (!this.floatingWindow.document.hasFocus()) {
-                this.floatingWindow.focus();
-              }
-            } catch (e) {
-            }
+            this.enforceAlwaysOnTop();
           }
-        }, 2e3);
+        }, 200);
+        this.ultraFocusIntervalId = setInterval(() => {
+          if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
+            this.ultraAggressiveFocus();
+          }
+        }, 50);
         this.floatingWindow.addEventListener("beforeunload", () => {
           this.isFloatingMode = false;
           this.floatingWindow = null;
+          if (this.focusIntervalId) {
+            clearInterval(this.focusIntervalId);
+            this.focusIntervalId = null;
+          }
+          if (this.ultraFocusIntervalId) {
+            clearInterval(this.ultraFocusIntervalId);
+            this.ultraFocusIntervalId = null;
+          }
         });
       } else {
-        console.log("Popup blocked - no floating widget available");
+        console.warn("Popup blocked or failed to create");
+        this.showInlineWarning();
         this.isFloatingMode = false;
       }
     } catch (error) {
-      console.log("Could not create popup window:", error);
+      console.error("Error creating popup window:", error);
+      this.showInlineWarning();
       this.isFloatingMode = false;
+    }
+  }
+  enforceAlwaysOnTop() {
+    if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
+    try {
+      this.floatingWindow.focus();
+      if (this.floatingWindow.moveBy) {
+        this.floatingWindow.moveBy(0, 0);
+      }
+      if (Math.random() < 0.1 && this.floatingWindow.resizeTo && this.floatingWindow.outerWidth) {
+        const currentWidth = this.floatingWindow.outerWidth;
+        const currentHeight = this.floatingWindow.outerHeight;
+        if (currentWidth > 0 && currentHeight > 0) {
+          this.floatingWindow.resizeTo(currentWidth + 1, currentHeight);
+          setTimeout(() => {
+            if (this.floatingWindow && !this.floatingWindow.closed) {
+              this.floatingWindow.resizeTo(currentWidth, currentHeight);
+            }
+          }, 50);
+        }
+      }
+      if (this.floatingWindow.blur && this.floatingWindow.focus) {
+        this.floatingWindow.blur();
+        this.floatingWindow.focus();
+      }
+      requestAnimationFrame(() => {
+        if (this.floatingWindow && !this.floatingWindow.closed) {
+          this.floatingWindow.focus();
+        }
+      });
+    } catch (e) {
+      console.debug("Focus enforcement error:", e);
+    }
+  }
+  ultraAggressiveFocus() {
+    if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
+    try {
+      this.floatingWindow.focus();
+      let focusCount = 0;
+      const rapidFocus = () => {
+        if (focusCount < 3 && this.floatingWindow && !this.floatingWindow.closed) {
+          this.floatingWindow.focus();
+          focusCount++;
+          requestAnimationFrame(rapidFocus);
+        }
+      };
+      requestAnimationFrame(rapidFocus);
+      if (Math.random() < 0.3 && this.floatingWindow.moveBy) {
+        const movements = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1]
+        ];
+        const movement = movements[Math.floor(Math.random() * movements.length)];
+        this.floatingWindow.moveBy(movement[0], movement[1]);
+        setTimeout(() => {
+          if (this.floatingWindow && !this.floatingWindow.closed) {
+            this.floatingWindow.moveBy(-movement[0], -movement[1]);
+          }
+        }, 20);
+      }
+      if (this.floatingWindow.postMessage) {
+        this.floatingWindow.postMessage("focus", "*");
+      }
+      if (this.floatingWindow.document && this.floatingWindow.document.title) {
+        const currentTitle = this.floatingWindow.document.title;
+        this.floatingWindow.document.title = currentTitle + " ";
+        setTimeout(() => {
+          if (this.floatingWindow && !this.floatingWindow.closed && this.floatingWindow.document) {
+            this.floatingWindow.document.title = currentTitle;
+          }
+        }, 10);
+      }
+      if (Math.random() < 0.05) {
+        try {
+          const AudioContext = this.floatingWindow.AudioContext || this.floatingWindow.webkitAudioContext;
+          if (AudioContext) {
+            const audioContext = new AudioContext();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            gainNode.gain.setValueAtTime(1e-4, audioContext.currentTime);
+            oscillator.frequency.setValueAtTime(20, audioContext.currentTime);
+            oscillator.start(audioContext.currentTime);
+            oscillator.stop(audioContext.currentTime + 0.01);
+          }
+        } catch (audioError) {
+        }
+      }
+    } catch (e) {
+      console.debug("Ultra-aggressive focus error:", e);
     }
   }
   setupFloatingWindowContent() {
@@ -173,7 +346,7 @@ var FocusTimer = class {
                     * { margin: 0; padding: 0; box-sizing: border-box; }
                     body {
                         font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-                        background: rgba(30, 30, 30, 0.95);
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
                         backdrop-filter: blur(20px);
                         color: white;
                         padding: 12px;
@@ -184,7 +357,8 @@ var FocusTimer = class {
                         align-items: center;
                         overflow: hidden;
                         border-radius: 12px;
-                        border: 1px solid rgba(255, 255, 255, 0.1);
+                        border: 1px solid rgba(255, 255, 255, 0.2);
+                        box-shadow: 0 8px 32px rgba(102, 126, 234, 0.3);
                     }
                     .container {
                         text-align: center;
@@ -217,7 +391,7 @@ var FocusTimer = class {
                         height: 24px;
                         border: none;
                         border-radius: 50%;
-                        background: rgba(255, 255, 255, 0.15);
+                        background: rgba(255, 255, 255, 0.2);
                         color: white;
                         cursor: pointer;
                         font-size: 0.7rem;
@@ -226,10 +400,12 @@ var FocusTimer = class {
                         align-items: center;
                         justify-content: center;
                         backdrop-filter: blur(10px);
+                        border: 1px solid rgba(255, 255, 255, 0.3);
                     }
                     .btn:hover {
-                        background: rgba(255, 255, 255, 0.25);
+                        background: rgba(255, 255, 255, 0.35);
                         transform: scale(1.1);
+                        box-shadow: 0 2px 8px rgba(255, 255, 255, 0.2);
                     }
                     .btn:active {
                         transform: scale(0.95);
@@ -273,6 +449,35 @@ var FocusTimer = class {
     playPauseBtn.onclick = () => this.toggleTimer();
     skipBtn.onclick = () => this.skipInterval();
     resetBtn.onclick = () => this.resetTimer();
+    this.floatingWindow.addEventListener("message", (event) => {
+      if (event.data === "focus") {
+        this.floatingWindow.focus();
+      }
+    });
+    if (doc.addEventListener) {
+      doc.addEventListener("visibilitychange", () => {
+        if (doc.visibilityState === "hidden" && this.settings.alwaysOnTopEnabled) {
+          setTimeout(() => {
+            for (let i = 0; i < 5; i++) {
+              setTimeout(() => {
+                if (this.floatingWindow && !this.floatingWindow.closed) {
+                  this.floatingWindow.focus();
+                }
+              }, i * 10);
+            }
+          }, 100);
+        }
+      });
+      this.floatingWindow.addEventListener("blur", () => {
+        if (this.settings.alwaysOnTopEnabled) {
+          setTimeout(() => {
+            if (this.floatingWindow && !this.floatingWindow.closed) {
+              this.floatingWindow.focus();
+            }
+          }, 50);
+        }
+      });
+    }
     this.updateFloatingWindow();
   }
   updateFloatingWindow() {
@@ -400,8 +605,12 @@ var FocusTimer = class {
     this.nextInterval();
   }
   nextInterval() {
-    this.currentIntervalIndex = (this.currentIntervalIndex + 1) % this.intervals.length;
-    this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+    if (this.infiniteLoopMode && this.intervals.length === 1) {
+      this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+    } else {
+      this.currentIntervalIndex = (this.currentIntervalIndex + 1) % this.intervals.length;
+      this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+    }
     this.updateDisplay();
     this.updateIntervalsList();
   }
@@ -415,6 +624,7 @@ var FocusTimer = class {
     if (this.isFloatingMode) {
       this.updateFloatingWindow();
     }
+    this.updateGlobalWidget();
     document.title = `${timeString} - ${this.intervals[this.currentIntervalIndex].name}`;
   }
   updateControls() {
@@ -518,8 +728,12 @@ var FocusTimer = class {
         this.intervals[index].duration = parseInt(input.value) * 60;
       }
     });
-    this.currentIntervalIndex = 0;
-    this.timeRemaining = this.intervals[0].duration;
+    if (this.currentIntervalIndex >= this.intervals.length) {
+      this.currentIntervalIndex = 0;
+      this.timeRemaining = this.intervals[0].duration;
+    } else if (!this.isRunning) {
+      this.timeRemaining = this.intervals[this.currentIntervalIndex].duration;
+    }
     this.updateDisplay();
     this.updateIntervalsList();
     this.saveState();
@@ -530,7 +744,8 @@ var FocusTimer = class {
       intervals: this.intervals,
       currentIntervalIndex: this.currentIntervalIndex,
       timeRemaining: this.timeRemaining,
-      settings: this.settings
+      settings: this.settings,
+      infiniteLoopMode: this.infiniteLoopMode
     };
     localStorage.setItem("focusTimerState", JSON.stringify(state));
   }
@@ -542,10 +757,128 @@ var FocusTimer = class {
       this.currentIntervalIndex = state.currentIntervalIndex || 0;
       this.timeRemaining = state.timeRemaining || this.intervals[0].duration;
       this.settings = { ...this.settings, ...state.settings };
+      this.infiniteLoopMode = state.infiniteLoopMode || false;
       this.notificationsCheckbox.checked = this.settings.notificationsEnabled;
       this.soundAlertsCheckbox.checked = this.settings.soundAlertsEnabled;
+      this.alwaysOnTopCheckbox.checked = this.settings.alwaysOnTopEnabled;
+      if (this.infiniteLoopCheckbox) {
+        this.infiniteLoopCheckbox.checked = this.infiniteLoopMode;
+      }
     }
     this.updateIntervalsList();
+  }
+  isPopupSupported() {
+    try {
+      if (typeof window.open !== "function") return false;
+      if (window.navigator && window.navigator.userAgent) {
+        const userAgent = window.navigator.userAgent.toLowerCase();
+        if (userAgent.includes("mobile") && userAgent.includes("safari") && !userAgent.includes("chrome")) {
+          return false;
+        }
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  setupDownloadSection() {
+    const downloadBtn = document.getElementById("download-app");
+    if (downloadBtn) {
+      downloadBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        this.handleDownload();
+      });
+    }
+  }
+  handleDownload() {
+    const modal = document.createElement("div");
+    modal.className = "modal";
+    modal.innerHTML = `
+            <div class="modal-content" style="max-width: 600px;">
+                <h2 style="color: #2c3e50; margin-bottom: 1.5rem; text-align: center;">
+                    \u{1F4F1} Download Native macOS App
+                </h2>
+                
+                <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem;">
+                    <h3 style="color: #e74c3c; margin-bottom: 1rem;">\u{1F3AF} Why Download the Native App?</h3>
+                    <ul style="color: #2c3e50; line-height: 1.6; margin-left: 1rem;">
+                        <li><strong>True Always-On-Top:</strong> Stays above ALL apps (Cursor, VSCode, etc.)</li>
+                        <li><strong>Desktop Space Persistence:</strong> Visible across all macOS desktop spaces</li>
+                        <li><strong>Better Performance:</strong> Native app runs smoother than web version</li>
+                        <li><strong>No Browser Dependency:</strong> Works completely independently</li>
+                    </ul>
+                </div>
+                
+                <div style="background: #e8f5e8; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; border-left: 4px solid #27ae60;">
+                    <h3 style="color: #27ae60; margin-bottom: 1rem;">\u{1F4E5} How to Download & Install:</h3>
+                    <ol style="color: #2c3e50; line-height: 1.8; margin-left: 1rem;">
+                        <li>The app source code is in the <code>electron-app</code> folder of this project</li>
+                        <li>Follow the instructions in the README to build the app</li>
+                        <li>Run the built app and enjoy true always-on-top functionality!</li>
+                    </ol>
+                </div>
+                
+                <div style="background: #fff3cd; padding: 1.5rem; border-radius: 10px; margin-bottom: 2rem; border-left: 4px solid #ffc107;">
+                    <h3 style="color: #856404; margin-bottom: 1rem;">\u26A1 Quick Start Commands:</h3>
+                    <div style="background: #2c3e50; color: #ecf0f1; padding: 1rem; border-radius: 5px; font-family: monospace; font-size: 0.9rem;">
+                        cd electron-app<br>
+                        ./install.sh<br>
+                        npm start  # Development mode<br>
+                        npm run build-mac  # Build app
+                    </div>
+                </div>
+                
+                <div class="modal-actions">
+                    <button class="btn secondary" onclick="this.closest('.modal').remove()">
+                        Got It!
+                    </button>
+                    <button class="btn primary" onclick="window.open('https://github.com/your-username/floating-timer', '_blank'); this.closest('.modal').remove();">
+                        View Documentation
+                    </button>
+                </div>
+            </div>
+        `;
+    document.body.appendChild(modal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.remove();
+      }
+    });
+  }
+  showInlineWarning() {
+    const warning = document.createElement("div");
+    warning.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: #ff6b6b;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            z-index: 10000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            animation: slideIn 0.3s ease;
+        `;
+    warning.textContent = "Popup blocked - enable popups for always-on-top timer";
+    if (!document.getElementById("popup-warning-styles")) {
+      const style = document.createElement("style");
+      style.id = "popup-warning-styles";
+      style.textContent = `
+                @keyframes slideIn {
+                    from { transform: translateX(100%); opacity: 0; }
+                    to { transform: translateX(0); opacity: 1; }
+                }
+            `;
+      document.head.appendChild(style);
+    }
+    document.body.appendChild(warning);
+    setTimeout(() => {
+      if (warning.parentNode) {
+        warning.style.animation = "slideIn 0.3s ease reverse";
+        setTimeout(() => warning.remove(), 300);
+      }
+    }, 5e3);
   }
 };
 document.addEventListener("DOMContentLoaded", () => {

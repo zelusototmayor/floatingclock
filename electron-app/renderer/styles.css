@@ -110,6 +110,27 @@ main {
     transform: translateY(-2px);
 }
 
+.btn#floating-btn {
+    background: linear-gradient(135deg, #3498db, #2980b9);
+    color: white;
+    border: 2px solid #2980b9;
+    font-weight: 600;
+    box-shadow: 0 4px 15px rgba(52, 152, 219, 0.3);
+    position: relative;
+    overflow: hidden;
+}
+
+.btn#floating-btn::before {
+    content: '💻';
+    margin-right: 8px;
+}
+
+.btn#floating-btn:hover {
+    background: linear-gradient(135deg, #2980b9, #1f5582);
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(52, 152, 219, 0.4);
+}
+
 .session-list, .settings-panel {
     background: rgba(255, 255, 255, 0.1);
     backdrop-filter: blur(10px);

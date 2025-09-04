@@ -37,10 +37,8 @@ class FloatingTimer {
         
         // Make window draggable
         let isDragging = false;
-        let currentX;
-        let currentY;
-        let initialX;
-        let initialY;
+        let startX, startY;
+        let lastMoveX = 0, lastMoveY = 0;
         
         document.body.addEventListener('mousedown', (e) => {
             if (e.target === this.closeBtn || e.target.closest('.controls')) {
@@ -48,29 +46,39 @@ class FloatingTimer {
             }
             
             isDragging = true;
-            initialX = e.clientX;
-            initialY = e.clientY;
+            startX = e.screenX;
+            startY = e.screenY;
+            lastMoveX = 0;
+            lastMoveY = 0;
             
             document.body.style.cursor = 'grabbing';
+            e.preventDefault();
         });
         
         document.addEventListener('mousemove', (e) => {
             if (!isDragging) return;
             
             e.preventDefault();
-            currentX = e.clientX - initialX;
-            currentY = e.clientY - initialY;
+            
+            const deltaX = e.screenX - startX - lastMoveX;
+            const deltaY = e.screenY - startY - lastMoveY;
+            
+            lastMoveX = e.screenX - startX;
+            lastMoveY = e.screenY - startY;
             
             // Send move command to Electron
-            if (window.electronAPI && window.electronAPI.moveWindow) {
-                window.electronAPI.moveWindow(currentX, currentY);
+            if (window.electronAPI && window.electronAPI.moveFloatingWindow) {
+                window.electronAPI.moveFloatingWindow(deltaX, deltaY);
             }
         });
         
         document.addEventListener('mouseup', () => {
             isDragging = false;
-            document.body.style.cursor = 'default';
+            document.body.style.cursor = 'move';
         });
+        
+        // Set default cursor to indicate draggable
+        document.body.style.cursor = 'move';
     }
     
     setupIPC() {
