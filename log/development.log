@@ -170,3 +170,13 @@ Started GET "/favicon.ico" for ::1 at 2025-09-04 16:34:02 +0100
   
 ActionController::RoutingError (No route matches [GET] "/favicon.ico"):
   
+Started GET "/" for ::1 at 2025-09-05 15:35:41 +0100
+  [1m[36mActiveRecord::SchemaMigration Load (1.2ms)[0m  [1m[34mSELECT "schema_migrations"."version" FROM "schema_migrations" ORDER BY "schema_migrations"."version" ASC /*application='FloatingClock'*/[0m
+Processing by TimerController#index as HTML
+  Rendering layout layouts/application.html.erb
+  Rendering timer/index.html.erb within layouts/application
+  Rendered timer/index.html.erb within layouts/application (Duration: 0.4ms | GC: 0.0ms)
+  Rendered layout layouts/application.html.erb (Duration: 6.8ms | GC: 0.0ms)
+Completed 200 OK in 78ms (Views: 11.3ms | ActiveRecord: 0.0ms (0 queries, 0 cached) | GC: 0.0ms)
+
+
