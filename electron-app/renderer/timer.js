@@ -76,6 +76,23 @@ class ElectronFocusTimer {
         
         window.addEventListener('beforeunload', () => this.saveState());
         setInterval(() => this.saveState(), 5000);
+        
+        // Listen for timer actions from floating window
+        if (window.electronAPI) {
+            window.electronAPI.onTimerAction((action) => {
+                switch (action) {
+                    case 'toggle':
+                        this.toggleTimer();
+                        break;
+                    case 'skip':
+                        this.skipInterval();
+                        break;
+                    case 'reset':
+                        this.resetTimer();
+                        break;
+                }
+            });
+        }
     }
     
     async createFloatingWindow() {
@@ -245,24 +262,38 @@ class ElectronFocusTimer {
     
     renderIntervalsEditor() {
         const editor = document.getElementById('intervals-editor');
+        
+        // Preserve existing input values before clearing
+        const existingValues = {};
+        const existingInputs = editor.querySelectorAll('input');
+        existingInputs.forEach(input => {
+            const key = `${input.dataset.index}-${input.dataset.field}`;
+            existingValues[key] = input.value;
+        });
+        
         editor.innerHTML = '';
         
         this.intervals.forEach((interval, index) => {
             const intervalDiv = document.createElement('div');
             intervalDiv.className = 'interval-editor';
+            
+            // Use preserved values if available, otherwise use interval data
+            const nameValue = existingValues[`${index}-name`] || interval.name;
+            const durationValue = existingValues[`${index}-duration`] || Math.floor(interval.duration / 60);
+            
             intervalDiv.innerHTML = `
                 <div class="interval-row">
-                    <input type="text" value="${interval.name}" data-index="${index}" data-field="name">
-                    <input type="number" value="${Math.floor(interval.duration / 60)}" data-index="${index}" data-field="duration" min="1" max="120">
+                    <input type="text" value="${nameValue}" data-index="${index}" data-field="name" placeholder="Interval name">
+                    <input type="number" value="${durationValue}" data-index="${index}" data-field="duration" min="1" max="120">
                     <span>minutes</span>
-                    <button class="btn secondary small" onclick="timer.removeInterval(${index})">Remove</button>
+                    <button class="btn primary small remove-btn" onclick="timer.removeInterval(${index})">Remove</button>
                 </div>
             `;
             editor.appendChild(intervalDiv);
         });
         
         const addButton = document.createElement('button');
-        addButton.className = 'btn secondary';
+        addButton.className = 'btn secondary add-interval-btn';
         addButton.textContent = 'Add Interval';
         addButton.onclick = () => this.addInterval();
         editor.appendChild(addButton);

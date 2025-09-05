@@ -1,5 +1,110 @@
 @import "tailwindcss";
 
+/* Interval Customization Styles */
+.add-interval-btn {
+    background: #27ae60 !important;
+    color: white !important;
+    border: none !important;
+    padding: 0.75rem 1.5rem !important;
+    margin: 1rem 0 !important;
+    border-radius: 8px !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+}
+
+.add-interval-btn:hover {
+    background: #2ecc71 !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 4px 12px rgba(39, 174, 96, 0.3) !important;
+}
+
+.remove-btn {
+    background: #e74c3c !important;
+    color: white !important;
+    border: none !important;
+    padding: 0.5rem 1rem !important;
+    border-radius: 6px !important;
+    font-size: 0.9rem !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease !important;
+    cursor: pointer !important;
+}
+
+.remove-btn:hover {
+    background: #c0392b !important;
+    transform: translateY(-1px) !important;
+    box-shadow: 0 2px 8px rgba(231, 76, 60, 0.3) !important;
+}
+
+/* Download Section Styles */
+.download-section {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 2rem;
+    margin: 2rem 0;
+    border-radius: 15px;
+    text-align: center;
+    box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+}
+
+.download-section h3 {
+    font-size: 1.4rem;
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+}
+
+.download-section p {
+    margin-bottom: 1.5rem;
+    opacity: 0.9;
+    font-size: 1rem;
+}
+
+.btn.download {
+    background: #ffffff !important;
+    color: #667eea !important;
+    font-size: 1.1rem !important;
+    font-weight: 700 !important;
+    padding: 1rem 2rem !important;
+    border-radius: 12px !important;
+    border: none !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.5rem !important;
+    margin: 0 auto 1rem auto !important;
+    min-width: 280px !important;
+    transition: all 0.3s ease !important;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1) !important;
+}
+
+.btn.download:hover {
+    transform: translateY(-2px) !important;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15) !important;
+    background: #f8f9ff !important;
+}
+
+.download-icon {
+    font-size: 1.2rem;
+}
+
+.download-info {
+    display: block !important;
+    font-size: 0.8rem !important;
+    font-weight: 400 !important;
+    opacity: 0.7 !important;
+    margin-top: 0.25rem !important;
+}
+
+.download-details {
+    opacity: 0.8;
+    font-size: 0.9rem;
+}
+
+.download-details small {
+    color: rgba(255, 255, 255, 0.8);
+}
+
 /* Custom Timer Styles */
 .main-ui {
     max-width: 800px;

@@ -17,16 +17,21 @@ class FloatingTimer {
     
     bindEvents() {
         this.playPauseBtn.addEventListener('click', () => {
-            // Send timer toggle to main window
-            this.sendToMainWindow('toggle-timer');
+            if (window.electronAPI) {
+                window.electronAPI.floatingToggleTimer();
+            }
         });
         
         this.skipBtn.addEventListener('click', () => {
-            this.sendToMainWindow('skip-interval');
+            if (window.electronAPI) {
+                window.electronAPI.floatingSkipInterval();
+            }
         });
         
         this.resetBtn.addEventListener('click', () => {
-            this.sendToMainWindow('reset-timer');
+            if (window.electronAPI) {
+                window.electronAPI.floatingResetTimer();
+            }
         });
         
         this.closeBtn.addEventListener('click', () => {
@@ -108,14 +113,6 @@ class FloatingTimer {
         document.title = `${timeString} - ${data.sessionName}`;
     }
     
-    sendToMainWindow(action) {
-        // In a real implementation, you'd send this via IPC to the main window
-        // For now, we'll just log it
-        console.log('Action sent to main window:', action);
-        
-        // You could implement this by having the main process relay messages
-        // between windows, or by using a shared state mechanism
-    }
 }
 
 // Initialize floating timer when DOM is loaded

@@ -11,14 +11,15 @@
     "dev": "electron . --dev"
   },
   "keywords": ["timer", "pomodoro", "focus", "productivity", "always-on-top"],
-  "author": "Your Name",
+  "author": "Zelu Ottomayor",
   "license": "MIT",
+  "homepage": "https://floatingclock.zelusottomayor.com",
   "devDependencies": {
     "electron": "^27.0.0",
     "electron-builder": "^24.6.4"
   },
   "build": {
-    "appId": "com.yourname.floating-timer",
+    "appId": "com.zelusottomayor.floating-timer",
     "productName": "Floating Timer",
     "directories": {
       "output": "dist"
@@ -30,6 +31,24 @@
         {
           "target": "dmg",
           "arch": ["x64", "arm64"]
+        }
+      ],
+      "identity": null
+    },
+    "dmg": {
+      "title": "Floating Timer",
+      "artifactName": "FloatingTimer-${version}.dmg",
+      "backgroundColor": "#667eea",
+      "contents": [
+        {
+          "x": 130,
+          "y": 220
+        },
+        {
+          "x": 410,
+          "y": 220,
+          "type": "link",
+          "path": "/Applications"
         }
       ]
     },

@@ -165,6 +165,25 @@ ipcMain.handle('move-floating-window', (event, deltaX, deltaY) => {
     }
 });
 
+// Timer control IPC handlers for floating window
+ipcMain.handle('floating-toggle-timer', () => {
+    if (mainWindow) {
+        mainWindow.webContents.send('timer-action', 'toggle');
+    }
+});
+
+ipcMain.handle('floating-skip-interval', () => {
+    if (mainWindow) {
+        mainWindow.webContents.send('timer-action', 'skip');
+    }
+});
+
+ipcMain.handle('floating-reset-timer', () => {
+    if (mainWindow) {
+        mainWindow.webContents.send('timer-action', 'reset');
+    }
+});
+
 // App event handlers
 app.whenReady().then(() => {
     createWindow();

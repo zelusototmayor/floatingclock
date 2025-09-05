@@ -13,10 +13,12 @@ class FocusTimer {
         this.isFloatingMode = false;
         this.intervalId = null;
         this.floatingWindow = null;
-        this.focusIntervalId = null;
-        this.ultraFocusIntervalId = null;
-        this.popupCheckIntervalId = null;
         this.infiniteLoopMode = false;
+        
+        // Consolidated interval management
+        this.activeIntervals = [];
+        this.focusCheckInterval = null;
+        this.autoSaveInterval = null;
         
         this.settings = {
             notificationsEnabled: true,
@@ -29,8 +31,44 @@ class FocusTimer {
         this.bindEvents();
         this.updateDisplay();
         this.setupVisibilityDetection();
-        this.setupPopupMonitoring();
+        this.startAutoSave();
         this.requestNotificationPermission();
+    }
+    
+    clearAllIntervals() {
+        // Clear main timer
+        if (this.intervalId) {
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+        }
+        
+        // Clear focus management intervals
+        if (this.focusCheckInterval) {
+            clearInterval(this.focusCheckInterval);
+            this.focusCheckInterval = null;
+        }
+        
+        // Clear auto-save interval
+        if (this.autoSaveInterval) {
+            clearInterval(this.autoSaveInterval);
+            this.autoSaveInterval = null;
+        }
+        
+        // Clear any tracked intervals
+        this.activeIntervals.forEach(id => clearInterval(id));
+        this.activeIntervals = [];
+    }
+    
+    addInterval(intervalId) {
+        this.activeIntervals.push(intervalId);
+        return intervalId;
+    }
+    
+    startAutoSave() {
+        if (this.autoSaveInterval) {
+            clearInterval(this.autoSaveInterval);
+        }
+        this.autoSaveInterval = setInterval(() => this.saveState(), 5000);
     }
     
     initializeElements() {
@@ -82,26 +120,10 @@ class FocusTimer {
             this.settings.alwaysOnTopEnabled = e.target.checked;
             if (!e.target.checked) {
                 // Stop focus enforcement when disabled
-                if (this.focusIntervalId) {
-                    clearInterval(this.focusIntervalId);
-                    this.focusIntervalId = null;
-                }
-                if (this.ultraFocusIntervalId) {
-                    clearInterval(this.ultraFocusIntervalId);
-                    this.ultraFocusIntervalId = null;
-                }
+                this.stopFocusEnforcement();
             } else if (this.isFloatingMode && this.floatingWindow && !this.floatingWindow.closed) {
                 // Re-enable focus enforcement
-                this.focusIntervalId = setInterval(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
-                        this.enforceAlwaysOnTop();
-                    }
-                }, 200);
-                this.ultraFocusIntervalId = setInterval(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
-                        this.ultraAggressiveFocus();
-                    }
-                }, 50);
+                this.startFocusEnforcement();
             }
             this.saveState();
         });
@@ -119,9 +141,26 @@ class FocusTimer {
         this.setupFloatingWidgetResize();
         this.setupDownloadSection();
         
-        window.addEventListener('beforeunload', () => this.saveState());
-        
-        setInterval(() => this.saveState(), 5000);
+        window.addEventListener('beforeunload', () => this.clearAllIntervals());
+    }
+    
+    startFocusEnforcement() {
+        this.stopFocusEnforcement();
+        if (this.settings.alwaysOnTopEnabled && this.isFloatingMode && this.floatingWindow && !this.floatingWindow.closed) {
+            // Use single, less aggressive focus check every 2 seconds
+            this.focusCheckInterval = setInterval(() => {
+                if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
+                    this.enforceAlwaysOnTop();
+                }
+            }, 2000);
+        }
+    }
+    
+    stopFocusEnforcement() {
+        if (this.focusCheckInterval) {
+            clearInterval(this.focusCheckInterval);
+            this.focusCheckInterval = null;
+        }
     }
     
     setupVisibilityDetection() {
@@ -149,33 +188,7 @@ class FocusTimer {
             }
         });
         
-        // Handle window close/beforeunload
-        window.addEventListener('beforeunload', () => {
-            if (this.focusIntervalId) {
-                clearInterval(this.focusIntervalId);
-            }
-            if (this.ultraFocusIntervalId) {
-                clearInterval(this.ultraFocusIntervalId);
-            }
-            if (this.popupCheckIntervalId) {
-                clearInterval(this.popupCheckIntervalId);
-            }
-            if (this.floatingWindow && !this.floatingWindow.closed) {
-                this.floatingWindow.close();
-            }
-        });
-    }
-    
-    setupPopupMonitoring() {
-        // Check popup state every few seconds and resurrect if needed
-        this.popupCheckIntervalId = setInterval(() => {
-            if (this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
-                if (!this.floatingWindow || this.floatingWindow.closed) {
-                    console.log('Popup was closed, resurrecting...');
-                    this.createFloatingWindow();
-                }
-            }
-        }, 3000);
+        // Handle window close/beforeunload - cleanup is now handled centrally
     }
     
     switchToFloatingMode() {
@@ -248,32 +261,14 @@ class FocusTimer {
             if (this.floatingWindow && this.floatingWindow !== window) {
                 this.setupFloatingWindowContent();
                 
-                // Ultra-aggressive always-on-top management
-                this.focusIntervalId = setInterval(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
-                        this.enforceAlwaysOnTop();
-                    }
-                }, 200); // Much more frequent
-                
-                // Additional ultra-aggressive focus strategy
-                this.ultraFocusIntervalId = setInterval(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode && this.settings.alwaysOnTopEnabled) {
-                        this.ultraAggressiveFocus();
-                    }
-                }, 50); // Very frequent micro-adjustments
+                // Start focus enforcement with new consolidated method
+                this.startFocusEnforcement();
                 
                 // Handle window close
                 this.floatingWindow.addEventListener('beforeunload', () => {
                     this.isFloatingMode = false;
                     this.floatingWindow = null;
-                    if (this.focusIntervalId) {
-                        clearInterval(this.focusIntervalId);
-                        this.focusIntervalId = null;
-                    }
-                    if (this.ultraFocusIntervalId) {
-                        clearInterval(this.ultraFocusIntervalId);
-                        this.ultraFocusIntervalId = null;
-                    }
+                    this.stopFocusEnforcement();
                 });
                 
             } else {
@@ -292,124 +287,15 @@ class FocusTimer {
         if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
         
         try {
-            // Strategy 1: Basic focus
+            // Simple, reliable focus strategy
             this.floatingWindow.focus();
             
-            // Strategy 2: Move window slightly to trigger OS attention
-            if (this.floatingWindow.moveBy) {
-                this.floatingWindow.moveBy(0, 0);
-            }
-            
-            // Strategy 3: Resize trick to force repainting and focus
-            if (Math.random() < 0.1 && this.floatingWindow.resizeTo && this.floatingWindow.outerWidth) { 
-                const currentWidth = this.floatingWindow.outerWidth;
-                const currentHeight = this.floatingWindow.outerHeight;
-                if (currentWidth > 0 && currentHeight > 0) {
-                    this.floatingWindow.resizeTo(currentWidth + 1, currentHeight);
-                    setTimeout(() => {
-                        if (this.floatingWindow && !this.floatingWindow.closed) {
-                            this.floatingWindow.resizeTo(currentWidth, currentHeight);
-                        }
-                    }, 50);
-                }
-            }
-            
-            // Strategy 4: Bring to front using multiple methods
-            if (this.floatingWindow.blur && this.floatingWindow.focus) {
-                this.floatingWindow.blur();
-                this.floatingWindow.focus();
-            }
-            
-            // Strategy 5: Use requestAnimationFrame for smoother operation
-            requestAnimationFrame(() => {
-                if (this.floatingWindow && !this.floatingWindow.closed) {
-                    this.floatingWindow.focus();
-                }
-            });
-            
         } catch (e) {
-            // Silently ignore focus errors but log for debugging
+            // Silently ignore focus errors
             console.debug('Focus enforcement error:', e);
         }
     }
     
-    ultraAggressiveFocus() {
-        if (!this.floatingWindow || this.floatingWindow.closed || !this.settings.alwaysOnTopEnabled) return;
-        
-        try {
-            // Strategy 1: Rapid-fire focus attempts
-            this.floatingWindow.focus();
-            
-            // Strategy 2: Force focus through multiple requestAnimationFrame cycles
-            let focusCount = 0;
-            const rapidFocus = () => {
-                if (focusCount < 3 && this.floatingWindow && !this.floatingWindow.closed) {
-                    this.floatingWindow.focus();
-                    focusCount++;
-                    requestAnimationFrame(rapidFocus);
-                }
-            };
-            requestAnimationFrame(rapidFocus);
-            
-            // Strategy 3: Micro window movements to trigger OS attention
-            if (Math.random() < 0.3 && this.floatingWindow.moveBy) {
-                const movements = [
-                    [1, 0], [-1, 0], [0, 1], [0, -1]
-                ];
-                const movement = movements[Math.floor(Math.random() * movements.length)];
-                this.floatingWindow.moveBy(movement[0], movement[1]);
-                setTimeout(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed) {
-                        this.floatingWindow.moveBy(-movement[0], -movement[1]);
-                    }
-                }, 20);
-            }
-            
-            // Strategy 4: Use window.postMessage for self-focus trigger
-            if (this.floatingWindow.postMessage) {
-                this.floatingWindow.postMessage('focus', '*');
-            }
-            
-            // Strategy 5: Aggressive z-index manipulation via document title changes
-            if (this.floatingWindow.document && this.floatingWindow.document.title) {
-                const currentTitle = this.floatingWindow.document.title;
-                this.floatingWindow.document.title = currentTitle + ' ';
-                setTimeout(() => {
-                    if (this.floatingWindow && !this.floatingWindow.closed && this.floatingWindow.document) {
-                        this.floatingWindow.document.title = currentTitle;
-                    }
-                }, 10);
-            }
-            
-            // Strategy 6: Silent audio trigger to gain OS attention (very occasionally)
-            if (Math.random() < 0.05) { // Only 5% of the time to avoid annoyance
-                try {
-                    const AudioContext = this.floatingWindow.AudioContext || this.floatingWindow.webkitAudioContext;
-                    if (AudioContext) {
-                        const audioContext = new AudioContext();
-                        const oscillator = audioContext.createOscillator();
-                        const gainNode = audioContext.createGain();
-                        
-                        oscillator.connect(gainNode);
-                        gainNode.connect(audioContext.destination);
-                        
-                        // Completely silent but triggers audio system
-                        gainNode.gain.setValueAtTime(0.0001, audioContext.currentTime);
-                        oscillator.frequency.setValueAtTime(20, audioContext.currentTime); // Very low frequency
-                        
-                        oscillator.start(audioContext.currentTime);
-                        oscillator.stop(audioContext.currentTime + 0.01); // Very brief
-                    }
-                } catch (audioError) {
-                    // Ignore audio errors
-                }
-            }
-            
-        } catch (e) {
-            // Silently ignore ultra-aggressive focus errors
-            console.debug('Ultra-aggressive focus error:', e);
-        }
-    }
     
     setupFloatingWindowContent() {
         if (!this.floatingWindow) return;
@@ -538,31 +424,15 @@ class FocusTimer {
             }
         });
         
-        // Ultra-aggressive visibility change detection
+        // Simple focus management
         if (doc.addEventListener) {
-            doc.addEventListener('visibilitychange', () => {
-                if (doc.visibilityState === 'hidden' && this.settings.alwaysOnTopEnabled) {
-                    // Popup lost focus - ultra-aggressive recovery
-                    setTimeout(() => {
-                        for (let i = 0; i < 5; i++) {
-                            setTimeout(() => {
-                                if (this.floatingWindow && !this.floatingWindow.closed) {
-                                    this.floatingWindow.focus();
-                                }
-                            }, i * 10);
-                        }
-                    }, 100);
-                }
-            });
-            
-            // Focus/blur events for additional aggressive behavior
             this.floatingWindow.addEventListener('blur', () => {
                 if (this.settings.alwaysOnTopEnabled) {
                     setTimeout(() => {
                         if (this.floatingWindow && !this.floatingWindow.closed) {
                             this.floatingWindow.focus();
                         }
-                    }, 50);
+                    }, 1000);
                 }
             });
         }
@@ -831,24 +701,38 @@ class FocusTimer {
     
     renderIntervalsEditor() {
         const editor = document.getElementById('intervals-editor');
+        
+        // Preserve existing input values before clearing
+        const existingValues = {};
+        const existingInputs = editor.querySelectorAll('input');
+        existingInputs.forEach(input => {
+            const key = `${input.dataset.index}-${input.dataset.field}`;
+            existingValues[key] = input.value;
+        });
+        
         editor.innerHTML = '';
         
         this.intervals.forEach((interval, index) => {
             const intervalDiv = document.createElement('div');
             intervalDiv.className = 'interval-editor';
+            
+            // Use preserved values if available, otherwise use interval data
+            const nameValue = existingValues[`${index}-name`] || interval.name;
+            const durationValue = existingValues[`${index}-duration`] || Math.floor(interval.duration / 60);
+            
             intervalDiv.innerHTML = `
                 <div class="interval-row">
-                    <input type="text" value="${interval.name}" data-index="${index}" data-field="name">
-                    <input type="number" value="${Math.floor(interval.duration / 60)}" data-index="${index}" data-field="duration" min="1" max="120">
+                    <input type="text" value="${nameValue}" data-index="${index}" data-field="name" placeholder="Interval name">
+                    <input type="number" value="${durationValue}" data-index="${index}" data-field="duration" min="1" max="120">
                     <span>minutes</span>
-                    <button class="btn secondary small" onclick="timer.removeInterval(${index})">Remove</button>
+                    <button class="btn primary small remove-btn" onclick="timer.removeInterval(${index})">Remove</button>
                 </div>
             `;
             editor.appendChild(intervalDiv);
         });
         
         const addButton = document.createElement('button');
-        addButton.className = 'btn secondary';
+        addButton.className = 'btn secondary add-interval-btn';
         addButton.textContent = 'Add Interval';
         addButton.onclick = () => this.addInterval();
         editor.appendChild(addButton);
@@ -964,50 +848,59 @@ class FocusTimer {
     }
     
     handleDownload() {
-        // Create a modal explaining the download process
+        // Start direct download immediately
+        this.startDirectDownload();
+        
+        // Then show the modal with options and information
         const modal = document.createElement('div');
         modal.className = 'modal';
         modal.innerHTML = `
-            <div class="modal-content" style="max-width: 600px;">
-                <h2 style="color: #2c3e50; margin-bottom: 1.5rem; text-align: center;">
-                    📱 Download Native macOS App
+            <div class="modal-content" style="max-width: 650px;">
+                <h2 style="color: #2c3e50; margin-bottom: 1rem; text-align: center;">
+                    🎉 Download Started!
                 </h2>
                 
-                <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem;">
-                    <h3 style="color: #e74c3c; margin-bottom: 1rem;">🎯 Why Download the Native App?</h3>
-                    <ul style="color: #2c3e50; line-height: 1.6; margin-left: 1rem;">
-                        <li><strong>True Always-On-Top:</strong> Stays above ALL apps (Cursor, VSCode, etc.)</li>
-                        <li><strong>Desktop Space Persistence:</strong> Visible across all macOS desktop spaces</li>
-                        <li><strong>Better Performance:</strong> Native app runs smoother than web version</li>
-                        <li><strong>No Browser Dependency:</strong> Works completely independently</li>
-                    </ul>
-                </div>
-                
                 <div style="background: #e8f5e8; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem; border-left: 4px solid #27ae60;">
-                    <h3 style="color: #27ae60; margin-bottom: 1rem;">📥 How to Download & Install:</h3>
-                    <ol style="color: #2c3e50; line-height: 1.8; margin-left: 1rem;">
-                        <li>The app source code is in the <code>electron-app</code> folder of this project</li>
-                        <li>Follow the instructions in the README to build the app</li>
-                        <li>Run the built app and enjoy true always-on-top functionality!</li>
-                    </ol>
-                </div>
-                
-                <div style="background: #fff3cd; padding: 1.5rem; border-radius: 10px; margin-bottom: 2rem; border-left: 4px solid #ffc107;">
-                    <h3 style="color: #856404; margin-bottom: 1rem;">⚡ Quick Start Commands:</h3>
-                    <div style="background: #2c3e50; color: #ecf0f1; padding: 1rem; border-radius: 5px; font-family: monospace; font-size: 0.9rem;">
-                        cd electron-app<br>
-                        ./install.sh<br>
-                        npm start  # Development mode<br>
-                        npm run build-mac  # Build app
+                    <h3 style="color: #27ae60; margin-bottom: 1rem;">📱 Your download should begin shortly</h3>
+                    <p style="color: #2c3e50; line-height: 1.6; margin-bottom: 1rem;">
+                        <strong>FloatingTimer-1.0.0.dmg</strong> (92MB) is downloading...
+                    </p>
+                    <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px;">
+                        <strong>Installation:</strong> Open the .dmg file and drag the app to your Applications folder
                     </div>
                 </div>
                 
+                <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px; margin-bottom: 1.5rem;">
+                    <h3 style="color: #e74c3c; margin-bottom: 1rem;">✨ Why the Native App?</h3>
+                    <ul style="color: #2c3e50; line-height: 1.6; margin-left: 1rem;">
+                        <li><strong>True Always-On-Top:</strong> Stays above ALL apps (VS Code, Cursor, etc.)</li>
+                        <li><strong>Desktop Spaces:</strong> Visible across all macOS desktop spaces</li>
+                        <li><strong>Better Performance:</strong> Native app runs smoother than browser version</li>
+                        <li><strong>No Browser Needed:</strong> Works completely independently</li>
+                    </ul>
+                </div>
+                
+                <details style="margin-bottom: 1.5rem;">
+                    <summary style="cursor: pointer; color: #667eea; font-weight: 600; margin-bottom: 1rem;">
+                        🛠️ Alternative: Build from Source
+                    </summary>
+                    <div style="background: #fff3cd; padding: 1.5rem; border-radius: 10px; border-left: 4px solid #ffc107;">
+                        <p style="color: #856404; margin-bottom: 1rem;">If you prefer to build from source:</p>
+                        <div style="background: #2c3e50; color: #ecf0f1; padding: 1rem; border-radius: 5px; font-family: monospace; font-size: 0.9rem;">
+                            git clone https://github.com/zelusottomayor/floating-timer<br>
+                            cd floating-timer/electron-app<br>
+                            ./install.sh<br>
+                            npm run build-mac
+                        </div>
+                    </div>
+                </details>
+                
                 <div class="modal-actions">
                     <button class="btn secondary" onclick="this.closest('.modal').remove()">
-                        Got It!
+                        Close
                     </button>
-                    <button class="btn primary" onclick="window.open('https://github.com/your-username/floating-timer', '_blank'); this.closest('.modal').remove();">
-                        View Documentation
+                    <button class="btn primary" onclick="this.startDirectDownload(); this.textContent='Downloaded!';" style="min-width: 150px;">
+                        Download Again
                     </button>
                 </div>
             </div>
@@ -1021,6 +914,26 @@ class FocusTimer {
                 modal.remove();
             }
         });
+    }
+    
+    startDirectDownload() {
+        // Create a temporary link to trigger download
+        const link = document.createElement('a');
+        link.href = '/downloads/FloatingTimer-1.0.0.dmg';
+        link.download = 'FloatingTimer-1.0.0.dmg';
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        // Optional: Track download analytics
+        if (typeof gtag !== 'undefined') {
+            gtag('event', 'download', {
+                event_category: 'app',
+                event_label: 'macOS_app',
+                value: 1
+            });
+        }
     }
     
     showInlineWarning() {
