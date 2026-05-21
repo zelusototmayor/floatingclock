@@ -83,16 +83,8 @@ function createFloatingWindow() {
         floatingWindow.focus();
     });
 
-    // Prevent the window from being hidden when it loses focus
-    floatingWindow.on('blur', () => {
-        // Aggressive refocus every 2 seconds when blurred
-        setTimeout(() => {
-            if (floatingWindow && !floatingWindow.isDestroyed()) {
-                floatingWindow.focus();
-                floatingWindow.setAlwaysOnTop(true, 'floating', 1);
-            }
-        }, 2000);
-    });
+    // CRITICAL FIX: Remove aggressive blur handler to prevent timer conflicts
+    // Focus management is handled by the renderer process to avoid duplication
 
     floatingWindow.on('closed', () => {
         floatingWindow = null;

@@ -36,6 +36,9 @@ class FocusTimer {
     }
     
     clearAllIntervals() {
+        // CRITICAL FIX: Force clear ALL possible intervals
+        console.debug('Clearing all intervals - preventing timer acceleration bug');
+        
         // Clear main timer
         if (this.intervalId) {
             clearInterval(this.intervalId);
@@ -57,6 +60,9 @@ class FocusTimer {
         // Clear any tracked intervals
         this.activeIntervals.forEach(id => clearInterval(id));
         this.activeIntervals = [];
+        
+        // Reset running state to prevent stale timer state
+        this.isRunning = false;
     }
     
     addInterval(intervalId) {
@@ -147,12 +153,17 @@ class FocusTimer {
     startFocusEnforcement() {
         this.stopFocusEnforcement();
         if (this.settings.alwaysOnTopEnabled && this.isFloatingMode && this.floatingWindow && !this.floatingWindow.closed) {
-            // Use single, less aggressive focus check every 2 seconds
+            // CRITICAL FIX: Debounced focus management to prevent rapid refocus loops
+            let lastFocusTime = 0;
             this.focusCheckInterval = setInterval(() => {
                 if (this.floatingWindow && !this.floatingWindow.closed && this.isFloatingMode) {
-                    this.enforceAlwaysOnTop();
+                    const now = Date.now();
+                    if (now - lastFocusTime > 3000) { // 3-second debounce
+                        this.enforceAlwaysOnTop();
+                        lastFocusTime = now;
+                    }
                 }
-            }, 2000);
+            }, 5000); // Reduced frequency to every 5 seconds
         }
     }
     
@@ -424,18 +435,8 @@ class FocusTimer {
             }
         });
         
-        // Simple focus management
-        if (doc.addEventListener) {
-            this.floatingWindow.addEventListener('blur', () => {
-                if (this.settings.alwaysOnTopEnabled) {
-                    setTimeout(() => {
-                        if (this.floatingWindow && !this.floatingWindow.closed) {
-                            this.floatingWindow.focus();
-                        }
-                    }, 1000);
-                }
-            });
-        }
+        // CRITICAL FIX: Remove aggressive blur handler to prevent timer multiplication
+        // Focus management is now handled by centralized startFocusEnforcement()
         
         // Initial update
         this.updateFloatingWindow();
@@ -555,6 +556,10 @@ class FocusTimer {
     }
     
     startTimer() {
+        // CRITICAL FIX: Ensure no duplicate timers
+        console.debug('🚀 Starting timer - clearing any existing timers first');
+        this.pauseTimer();
+        
         this.isRunning = true;
         this.intervalId = setInterval(() => {
             this.timeRemaining--;
@@ -565,14 +570,17 @@ class FocusTimer {
             }
         }, 1000);
         
+        console.debug('✅ Timer started with intervalId:', this.intervalId);
         this.updateControls();
     }
     
     pauseTimer() {
+        console.debug('⏸️ Pausing timer, intervalId:', this.intervalId);
         this.isRunning = false;
         if (this.intervalId) {
             clearInterval(this.intervalId);
             this.intervalId = null;
+            console.debug('✅ Timer cleared successfully');
         }
         this.updateControls();
     }
@@ -628,7 +636,33 @@ class FocusTimer {
         
         document.title = `${timeString} - ${this.intervals[this.currentIntervalIndex].name}`;
     }
-    
+
+    updateGlobalWidget() {
+        // Update the floating widget if it exists
+        const widget = document.getElementById('floating-widget');
+        if (widget && !widget.classList.contains('hidden')) {
+            const widgetTime = document.getElementById('widget-time');
+            const widgetSession = document.getElementById('widget-session-name');
+            const widgetProgress = document.getElementById('widget-progress');
+
+            if (widgetTime) {
+                const minutes = Math.floor(this.timeRemaining / 60);
+                const seconds = this.timeRemaining % 60;
+                widgetTime.textContent = `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+            }
+
+            if (widgetSession) {
+                widgetSession.textContent = this.intervals[this.currentIntervalIndex].name;
+            }
+
+            if (widgetProgress) {
+                const totalTime = this.intervals[this.currentIntervalIndex].duration;
+                const progress = ((totalTime - this.timeRemaining) / totalTime) * 100;
+                widgetProgress.style.width = `${progress}%`;
+            }
+        }
+    }
+
     updateControls() {
         const buttonText = this.isRunning ? 'Pause' : 'Start';
         const widgetSymbol = this.isRunning ? '⏸' : '▶';
@@ -734,7 +768,7 @@ class FocusTimer {
         const addButton = document.createElement('button');
         addButton.className = 'btn secondary add-interval-btn';
         addButton.textContent = 'Add Interval';
-        addButton.onclick = () => this.addInterval();
+        addButton.onclick = () => this.addNewInterval();
         editor.appendChild(addButton);
         
         const saveBtn = document.getElementById('save-intervals');
@@ -744,7 +778,7 @@ class FocusTimer {
         cancelBtn.onclick = () => this.intervalsModal.classList.add('hidden');
     }
     
-    addInterval() {
+    addNewInterval() {
         this.intervals.push({ name: 'New Interval', duration: 25 * 60 });
         this.renderIntervalsEditor();
     }

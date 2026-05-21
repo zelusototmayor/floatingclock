@@ -13,6 +13,10 @@ class ElectronFocusTimer {
         this.intervalId = null;
         this.infiniteLoopMode = false;
         
+        // Consolidated interval management
+        this.activeIntervals = [];
+        this.autoSaveInterval = null;
+        
         this.settings = {
             notificationsEnabled: true,
             soundAlertsEnabled: true,
@@ -23,7 +27,43 @@ class ElectronFocusTimer {
         this.loadState();
         this.bindEvents();
         this.updateDisplay();
+        this.startAutoSave();
         this.requestNotificationPermission();
+    }
+    
+    clearAllIntervals() {
+        console.debug('🧹 [Electron] Clearing all intervals - preventing timer acceleration bug');
+        
+        // Clear main timer
+        if (this.intervalId) {
+            clearInterval(this.intervalId);
+            this.intervalId = null;
+        }
+        
+        // Clear auto-save interval
+        if (this.autoSaveInterval) {
+            clearInterval(this.autoSaveInterval);
+            this.autoSaveInterval = null;
+        }
+        
+        // Clear any tracked intervals
+        this.activeIntervals.forEach(id => clearInterval(id));
+        this.activeIntervals = [];
+        
+        // Reset running state to prevent stale timer state
+        this.isRunning = false;
+    }
+    
+    addInterval(intervalId) {
+        this.activeIntervals.push(intervalId);
+        return intervalId;
+    }
+    
+    startAutoSave() {
+        if (this.autoSaveInterval) {
+            clearInterval(this.autoSaveInterval);
+        }
+        this.autoSaveInterval = setInterval(() => this.saveState(), 5000);
     }
     
     initializeElements() {
@@ -74,8 +114,7 @@ class ElectronFocusTimer {
             });
         }
         
-        window.addEventListener('beforeunload', () => this.saveState());
-        setInterval(() => this.saveState(), 5000);
+        window.addEventListener('beforeunload', () => this.clearAllIntervals());
         
         // Listen for timer actions from floating window
         if (window.electronAPI) {
@@ -110,6 +149,10 @@ class ElectronFocusTimer {
     }
     
     startTimer() {
+        // CRITICAL FIX: Ensure no duplicate timers
+        console.debug('🚀 [Electron] Starting timer - clearing any existing timers first');
+        this.pauseTimer();
+        
         this.isRunning = true;
         this.intervalId = setInterval(() => {
             this.timeRemaining--;
@@ -121,14 +164,17 @@ class ElectronFocusTimer {
             }
         }, 1000);
         
+        console.debug('✅ [Electron] Timer started with intervalId:', this.intervalId);
         this.updateControls();
     }
     
     pauseTimer() {
+        console.debug('⏸️ [Electron] Pausing timer, intervalId:', this.intervalId);
         this.isRunning = false;
         if (this.intervalId) {
             clearInterval(this.intervalId);
             this.intervalId = null;
+            console.debug('✅ [Electron] Timer cleared successfully');
         }
         this.updateControls();
     }
